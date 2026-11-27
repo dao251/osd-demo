@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>OSD Demo - Real-time Tiles</title>
+    <script type="text/javascript" src='../../build/openseadragon/openseadragon.min.js'></script>
+    <style type="text/css">
+        .openseadragon {
+            width: 800px;
+            height: 600px;
+        }
+
+    </style>
+</head>
+<body>
+<pre style="font-family: monospace; font-size: larger;">
+Fully dynamic real-time <b>4 GigaPixel</b> image:
+    The image contains 256x256 = 65'536 cells, 256x256 pixel each at full resolution (4,294,967,296 pixels).
+    Tiled into 2x2 pyramid of 256x256 tiles.
+    See <a href="#out">code</a> below...
+</pre>
+
+<div id="example" class="openseadragon"></div>
+<pre id="out"></pre>
+
+<script id="code" type="module">
+
+class RealTimeTileSource extends OpenSeadragon.TileSource{
+    #launchTime
+    #mask = {};
+
+// <b style="color:navy;">
+    getTileImage(level, x, y) {
+        const ctx = new OffscreenCanvas(256, 256).getContext("2d", { colorSpace });
+
+        const now = Date.now();
+        const elapsed = now - this.#launchTime;
+        const rotationStep = Math.floor( elapsed / 71 ) % 120; // a step every 71ms
+        const mask = this.#mask[level][rotationStep];
+
+        const cellsPerAxis = 1 << (16 - level);
+        const cellSize = 256 / cellsPerAxis;
+
+        const [startX, startY] = [ x * cellsPerAxis, y * cellsPerAxis ];
+
+        for (let yCell = 0; yCell < cellsPerAxis; yCell++) {
+            for (let xCell = 0; xCell < cellsPerAxis; xCell++) {
+                ctx.fillStyle = cellColor( startX + xCell, startY + yCell, elapsed );
+                ctx.fillRect( xCell * cellSize, yCell * cellSize, cellSize, cellSize );
+            }
+        }
+        ctx.drawImage(mask, 0, 0);
+
+        return { image: ctx.canvas, expiresAt: now + 16 };
+    }
+// </b>
+
+    constructor(){
+        super({ height: 256 * 256, width: 256 * 256, tileSize: 256, minLevel: 12, maxLevel: 16 });
+        this.#launchTime = Date.now();
+        for (let level = this.minLevel; level <= this.maxLevel; level++) {
+            this.#mask[level] = {};
+            for (let step = 0; step < 120; step++){
+                this.#mask[level][step]= createMask(level, step);
+            }
+        }
+    }
+}
+
+if( OpenSeadragon.colorOptions ){ // is wide gamut supported in this version ??
+    OpenSeadragon.colorOptions = { colorSpace:"display-p3", colorType: "srgb" };
+}
+
+const colorSpace = OpenSeadragon.colorOptions?.colorSpace;
+
+// const glyphSVG = "svg code..." <!--
+const glyphSVG =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+        <path fill="#000" d="M512 4L952.8 766.1H71.2ZM512 1020L71.2 257.9H952.8Z"/>
+    </svg>`
+// -->
+const glyphImg = new Image();
+
+glyphImg.src = URL.createObjectURL(
+    new Blob([glyphSVG], { type: 'image/svg+xml' })
+);
+
+await glyphImg.decode();
+
+OpenSeadragon({
+    id:            "example",
+    prefixUrl: "../../build/openseadragon/images/",
+    drawer: 'webgl',
+    maxTilesPerFrame: 10, // !! has different meaning in dao251/openseadragon yet !!
+
+    maxZoomPixelRatio: 4.00,
+    defaultZoomLevel: 3,
+    minZoomLevel: 3,
+
+    tileSources: new RealTimeTileSource(),
+    showRotationControl: true,
+    rotationIncrement: 30,
+
+});
+
+// Helpers
+
+const pseudoRandom = (n, seed = 0) => {
+    n ^= seed;
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    return (n ^ (n >>> 16)) >>> 0;
+}
+
+// calculates glyph color for the x,y depending on ms elapsed
+function cellColor( x, y, elapsed ){
+    x = x >>> 0;
+    y = y >>> 0;
+    const hash = pseudoRandom( x << 8 | y );
+    const speed = 8 + ( hash >>> 2 ) % 10;  // 8-18 ms per step
+
+    return color( hash + Math.floor( elapsed / speed ) );
+}
+
+function color(step) {
+    const t = step * Math.PI / 180;
+    const sinT = Math.sin(t);
+    const cosT = Math.cos(t);
+
+    const k = 255 / Math.sqrt(3);
+
+    const r = Math.round(85 + k * (sinT + cosT));
+    const g = Math.round(85 + k * (sinT - cosT));
+    const b = Math.round(85 - 2 * k * sinT);
+
+    return `rgb(${r},${g},${b})`;
+}
+
+function createMask(level, rotationStep ){
+
+    const canvas = new OffscreenCanvas(256, 256);
+    const ctx = canvas.getContext("2d", { colorSpace });
+    ctx.fillStyle = "#fff"; // no transparency !!!
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.globalCompositeOperation = "destination-out";
+
+    const cellsPerAxis = 1 << (16 - level);
+    const cellSize = 256 / cellsPerAxis;
+    const angle = rotationStep * Math.PI / 90;  // 0.5 degrees per step
+
+    for (let yCell = 0; yCell < cellsPerAxis; yCell++) {
+        const y = yCell * cellSize;
+        for (let xCell = 0; xCell < cellsPerAxis; xCell++) {
+            const x = xCell * cellSize;
+            ctx.save();
+            ctx.translate(x + cellSize / 2, y + cellSize / 2);
+            ctx.rotate( angle );
+            ctx.drawImage(glyphImg, -cellSize / 2, -cellSize / 2, cellSize, cellSize);
+            ctx.restore();
+        }
+    }
+
+    return canvas;
+}
+
+
+
+</script>
+
+<script>
+  document.getElementById("out").innerHTML =
+    document.getElementById("code").innerHTML;
+</script>
+
+
+</body>
+</html>

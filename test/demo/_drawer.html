@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Drawer Demo</title>
+    <style type="text/css">
+        html, body{
+            font-family: monospace;
+        }
+        .openseadragon1 {
+            /* DEMO: to provide device pixel misalignment (simulate real-life page layouts) */
+            /* 0.4px guarantees misalignment for DPR = 1.5, 2, 3  */
+            /* position: relative; */
+            /* left: 0px; */
+            /* top: 0px; */
+            margin: 0px;
+            border: 0px;
+            width: 512px;
+            height: 768px;
+        }
+        .openseadragon-canvas:focus {
+            outline: none;
+            box-shadow: none;
+        }
+        #scale, #zoom {-moz-appearance:textfield; appearance:textfield;}
+        #zoom::-webkit-inner-spin-button,
+        #zoom::-webkit-outer-spin-button,
+        #scale::-webkit-inner-spin-button,
+        #scale::-webkit-outer-spin-button {-webkit-appearance:none; appearance:none;}
+        #control_form {
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            gap: 5px;
+        }
+        .attrib {
+            font-family: Verdana, Geneva, Tahoma, sans-serif;
+            font-style: italic;
+            font-size: 10px;
+            padding: 8px 0;
+        }
+    </style>
+</head>
+<body>
+    <div style="display: flex;">
+        <div>
+            <iframe id="0" class="openseadragon1"></iframe>
+        </div>
+        <div>
+        <form id="control_form" onsubmit="return false;" style="width: 200px; height: 600px; display:flex; flex-direction:column;">
+            <div style="width: 200px; display:flex; flex-direction:column; gap:2px;">
+                <select id="images" onchange="reloadPage()"></select>
+                <div id="attrib" class="attrib"></div>
+                <div>OSD version/drawer:</div>
+                <div>&lt;-<select id="viewer0" onchange="reloadPage()"></select></div>
+                <div>Compare to:</div>
+
+                <div style="align-self:flex-end;">
+                    <select id="viewer1" onchange="reloadPage()"></select>-&gt;
+                </div>
+
+                <div> </div>
+                <div><input type="checkbox" onchange="debug(this.checked)">Show Tile Grid</div>
+                <div> </div>
+                <div style="border-bottom:1px solid #000;"></div>
+                <div> </div>
+                <div>Drawer</div>
+                    <div><input type="checkbox" onchange="smooth(this.checked)" checked>Smooth</div>
+                    <div>minPixelRatio: <span id="mpr">0.5</span></div>
+                    <input id="mprr" type="range" min="0.5" max="4" step="0.25" value="0.5" oninput="setMinPixRatio(this.value)">
+                <div style="border-bottom:1px solid #000;"></div>
+                <div> </div>
+                <div>Image</div>
+                    <div><input type="checkbox" onchange="rotate( this.checked * 30 )">Rotate</div>
+                    <div><input type="checkbox" onchange="flip(this.checked)">Flip</div>
+                    <div><input type="checkbox" onchange="clip(this.checked)">Clip</div>
+                    <div><input type="checkbox" onchange="opacity(this.checked)">Opacity</div>
+                    <div>Zoom (dev px / image px)</div>
+                    <input id="zoom" type=number step=any onchange="onZoom(this.value);">
+                    <!-- <div>GCO: <select onchange="onGCOselect(this.value)" id="gco_select"></select></div> -->
+                    <!-- <div> </div> -->
+                    <!-- <div><input type="checkbox" onchange="snapToDevice(this.checked)" checked>Snap to Device Px</div> -->
+            </div>
+
+            <div id="perf" style="width: 200px; display:flex; flex-direction:column; gap:2px;">
+                <div> </div>
+                <div style="border-bottom:1px solid #000;"></div>
+                <div> </div>
+                <div><input type="checkbox" onchange="perf(this.checked)">Measure Performance</div>
+                <div>upd/sec (rolling): <span id="cps" style="float: right;"></span></div>
+                <div>draw average (ms): <span id="draw_avg" style="float: right;"></span></div>
+                <div>draw calls: <span id="draw_cnt" style="float: right;"></span></div>
+                <div>update average (ms): <span id="updt_avg" style="float: right;"></span></div>
+                <div>upd roll avg (ms): <span id="updt_mavg" style="float: right;"></span></div>
+                <div>update calls: <span id="updt_cnt" style="float: right;"></span></div>
+            </div>
+            <div id="dao251" style="width: 200px; display:flex; flex-direction:column; gap:2px;">
+                <div> </div>
+                <div style="border-bottom:1px solid #000;"></div>
+                <div> </div>
+                <div>&lt;-Level: <span id="level"> </span></div>
+                <div>&lt;-Tile Scale</div>
+                <input id="scale" type=number step=any onchange="onScale(this.value);">
+                <button id="perfect-btn" tabindex="-1" type="button" onclick="onPerfect();">Zoom to Pixels</button>
+                <div> </div>
+                <div>&lt;-LoD Range Factor: <span id="lrf">1.0</span></div>
+                <input id="lod" type="range" min="0" max="4" step="0.1" value="1" oninput="setRangeFactor(this.value)">
+                <!-- <div>&lt;-<input type="checkbox" onchange="snapToDevice( this.checked )" checked>Snap To DevPx</div> -->
+            </div>
+            <div style="margin-top:auto;">
+                <small>
+                    <a href="https://github.com/dao251/osd-demo">source (inc. explanations)
+                        <img src="https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png" width="20">
+                    </a>
+                </small>
+            </div>
+        </form>
+    </div>
+        <div>
+            <iframe id="1" class="openseadragon1"></iframe>
+        </div>
+    </div>
+
+    <script>
+        for(const d of document.querySelectorAll("details"))
+        d.ontoggle = () => d.open &&
+            document.querySelectorAll("details").forEach(o => o!==d && o.open && o.removeAttribute("open"));
+    </script>
+
+
+    <script id="code" type="module">
+
+        import { wrapMethodWithPerf } from "./perf-counter.js";
+
+        const min = window.location.origin.startsWith("http://localhost:8000") ? "" : ".min"
+
+        const images = [
+            {
+                tileSource: {
+                    tileSource: "../../test/data/monalisa.dzi",
+                },
+                text: "DZI: Mona Lisa",
+                attrib: `
+                    Mona Lisa by Leonardo da Vinci<br>
+                    source: <a href="https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg" target="_blank">Wikimedia</a> <br>
+                    file: JPEG 7479×11146 90MB<br>
+                    256×256 PNG tiles, no overlaps
+                `,
+                clip: [ 2000, 2000, 2000, 4000 ],
+            },
+            {
+                text: "DZI: BBlue",
+                attrib: `
+                    ( red flash simulates placeholder )<br>
+                    source: <a href="https://github.com/openseadragon/openseadragon/blob/master/test/data/BBlue.png" target="_blank">OpenSeadragon</a> <br>
+                    file: PNG 1000×1000 19KB<br>
+                    256×256 PNG tiles, no overlaps
+                `,
+                tileSource: {
+                    tileSource: "../../test/data/bblue.dzi",
+                    placeholderFillStyle: "red",
+                 },
+                clip: [ 200, 200, 500, 500 ],
+            },
+            {
+                text: "IIP: WSI slide",
+                attrib: `
+                    WSI slide ( Paul Felts, CC-BY-4.0 )<br>
+                    source: <a href="https://openseadragon.github.io/examples/tilesource-iip/" target="_blank">OME-TIFF image repository</a> <br>
+                    file: OME-TIFF 96999×45667<br>
+                    256×256 PNG tiles, no overlaps
+                `,
+                tileSource: {
+                    tileSource: {
+                        iipsrv: "https://merovingio.c2rmf.cnrs.fr/fcgi-bin/iipsrv.fcgi",
+                        image:  "77917.ome.tif",
+                        // format: "jpg",      // jpeg creates tiling artifacts on the server, need overlaps !!!
+                        format: "png",
+                        transform:  {
+                            contrast: 1.5,
+                            twist: "[0,0,1;0,1,0;0.9,0,0.1]"
+                        },
+                    },
+                    loadTilesWithAjax: true,
+                },
+                clip: [ 20000, 15000, 10000, 10000],
+            },
+            {
+                text: 'DZI: BW grid',
+                attrib: `
+                    8px grid with 1px grid lines<br>
+                    source: <a href="https://github.com/dao251/osd-demo/blob/main/test/data/8px_grid_4096.png" target="_blank">This repository</a> <br>
+                    file: PNG 40969×4096 72KB<br>
+                    256×256 PNG tiles, no overlaps
+                `,
+                tileSource: "../../test/data/8px_grid.dzi",
+                clip: [ 1000, 1000, 1000, 1000 ],
+            },
+            {
+                text: "OSM: non-CORS server",
+                attrib: `
+                    non-CORS-aware OSM TileSource<br>
+                    source: <a href="https://memomaps.de" target="_blank">MeMoMaps.de</a> <br>
+                    file: 67108864×67108864<br>
+                    256×256 PNG tiles, no overlaps
+                `,
+                tileSource: {
+                    type: 'openstreetmaps', width: 67108864, height: 67108864,
+                    tilesUrl: "https://tile.memomaps.de/tilegen/", // non-CORS
+                    lodRangeFactor: 2,
+                },
+            },
+            {
+                tileSource: {
+                    tileSource: "https://openseadragon.github.io/example-images/duomo/duomo.dzi",
+                    loadTilesWithAjax: true,
+                },
+                text: "DZI: Duomo",
+                attrib: `
+                    Large film scan by Dario Morelli<br>
+                    source: <a href="https://www.flickr.com/photos/projectese/7993440342/" target="_blank">Flickr</a> <br>
+                    file: 13920×10200<br>
+                    254×254 PNG tiles, 1px overlap
+                `,
+                clip: [ 1024, 768, 3072, 4096 ],
+            },
+            {
+                attrib: `
+                    Stacked images #0 and #1<br>
+                `,
+                tileSource: [
+                    "../../test/data/monalisa.dzi",
+                    "../../test/data/bblue.dzi",
+                ],
+                text: "Stacked images",
+            },
+            {
+                text: "Simple Image: Irises",
+                attrib: `
+                    Vincent van Gogh (loong download)<br>
+                    source: <a href="https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_Irises_(1889).jpg" target="_blank">Wikimedia</a> <br>
+                    file: JPEG 9600×7413 29MB<br>
+                `,
+                tileSource: { type:"image", url:"../../test/data/Irises.jpg" , buildPyramid: true, tileWidth: 251, tileHeight: 367 },
+            },
+            {
+                tileSource: [
+                    { type: "image", url: "../../test/data/red_100.png"},
+                    { type: "image", url: "../../test/data/green_100.png"},
+                    { type: "image", url: "../../test/data/blue_50.png"},
+                ],
+                text: "Simple Images: Stacked",
+                attrib: `
+                    50% translucent B over 100% G over 100% R<br>
+                    source: <a href="https://github.com/dao251/osd-demo/blob/main/test/data/blue_50.png" target="_blank">This repository</a> <br>
+                    files: PNG 1000×1000 40-70KB
+                `,
+            },
+            {
+                tileSource: {
+                    tileSource: "https://iiif.wellcomecollection.org/image/B2864444X.JP2/info.json",
+                    loadTilesWithAjax: true,
+                },
+                text: "IIIF: Medieval manuscript",
+                attrib: `
+                    Medieval manuscript (1770-?)<br>
+                    source: <a href="https://wellcomecollection.org/works/qjwe58rd/images?id=fwp8wy9g" target="_blank">Wellcome Collection</a> <br>
+                    file: 7020×4191<br>
+                `,
+            },
+            {
+                text: "Simple Image: Wide Gamut",
+                attrib: `
+                    in case your computer+GPU+browser+monitor support wide color gamut, you will see 'P3' text using 'dao251' drawers<br>
+                    otherwise - pure red sRGB square<br>
+                    file: PNG (Display-P3) 1024×1024 17KB
+                `,
+                tileSource: { type:"image", url:"../../test/data/hdr/p3.png" },
+            },
+            {
+                attrib: `
+                    in case your computer+GPU+browser+monitor support HDR (10bit), you will see smooth gradient using 'dao251' drawers;<br>
+                    otherwise - diagonal banding<br>
+                    file: 16bpc PNG 1024×1024 40KB
+                `,
+                text: "HDR: 16bpc PNG",
+                tileSource: { type:"image", url:"../../test/data/hdr/gg16.png" , buildPyramid: true},
+            },
+        ];
+        const viewers = [
+                {   version: "dao251 'canvas'",
+                    url: `../../build/openseadragon/openseadragon${min}.js`,
+                    viewerOptions:{
+                        drawer:'canvas',
+                        maxImageCacheCount: 20,
+                        snapToDevicePixels: true,
+                        lodRangeFactor: 1,
+                    }
+                },
+                {   version: "dao251 'webgl'",
+                    url: `../../build/openseadragon/openseadragon${min}.js`,
+                    viewerOptions:{
+                        drawer:'webgl',
+                        maxImageCacheCount: 20,
+                        snapToDevicePixels: true,
+                        lodRangeFactor: 1,
+                    }
+                },
+                {   version: "dao251 'html'",
+                    url: "",
+                    // url: `../../build/openseadragon/openseadragon${min}.js`,
+                    viewerOptions:{
+                        drawer:'html',
+                        maxImageCacheCount: 20,
+                        snapToDevicePixels: true,
+                        lodRangeFactor: 1,
+                        fetchOptions:{},
+                    }
+                },
+                {   version: "OSD 6.1.1 'canvas'",
+                    url: "../../.ver/OSD.6.1.1/openseadragon.js",
+                    viewerOptions: { drawer:'canvas' },
+                },
+                {   version: "OSD 6.1.1 'webgl'",
+                    url: "../../.ver/OSD.6.1.1/openseadragon.js",
+                    viewerOptions: { drawer:'webgl', loadTilesWithAjax: true },
+                },
+                {   version: "OSD 6.1.1 'html'",
+                    url: "../../.ver/OSD.6.1.1/openseadragon.js",
+                    viewerOptions: { drawer:'html' },
+                },
+                {   version: "OSD 5.0.1 'canvas'",
+                    url: "../../.ver/OSD.5.0.1/openseadragon.js",
+                    viewerOptions: { drawer:'canvas' },
+                },
+                {   version: "OSD 5.0.1 'webgl'",
+                    url: "../../.ver/OSD.5.0.1/openseadragon.js",
+                    viewerOptions: { drawer:'webgl', loadTilesWithAjax: true },
+                },
+                {   version: "OSD 4.1.1 ",
+                    url: "../../.ver/OSD.4.1.1/openseadragon.js",
+                    viewerOptions: { },
+                },
+                {   version: "OSD 3.1.0 ",
+                    url: "../../.ver/OSD.3.1.0/openseadragon.js",
+                    viewerOptions: { },
+                },
+                {   version: "OSD 3.1.0 no-canvas",
+                    url: "../../.ver/OSD.3.1.0/openseadragon.js",
+                    viewerOptions: { useCanvas: false, },
+                },
+                {   version: "OSD 2.1.0 ",
+                    url: "../../.ver/OSD.2.1.0/openseadragon.js",
+                    viewerOptions: { },
+                },
+            ]
+        window.OSD = {
+            viewerOptions : {
+                prefixUrl: "../../build/openseadragon/images/",
+                showRotationControl: true,
+                showFlipControl: true,
+
+                rotationIncrement: 22.5,
+                zoomPerScroll: Math.sqrt(Math.sqrt(Math.SQRT2)),   // "slow" mouse wheel
+                // zoomPerScroll: Math.sqrt(Math.SQRT2),
+
+                pixelsPerArrowPress: 39.4,   // simulate DPR misalignments
+                preserveImageSizeOnResize:true,
+
+                minZoomLevel: 0.01,
+                maxZoomPixelRatio: 4.00,
+
+                minPixelRatio: .5, //OSD default
+
+            },
+        };
+
+        const params = new URLSearchParams(location.search);
+        const demoImage = Number(params.get("i")) || 0;
+        let mainViewer = Number(params.get("v")) || 0 ;  // "main" viewer
+        let compareTo  = Number(params.get("d")) || 0 ;  // "compare to" viewer
+
+        const imageSelector = document.getElementById('images');
+        for (let i=0; i<images.length; i++){
+            imageSelector.add(new Option( images[i].text, i));
+        }
+        imageSelector.value = demoImage;
+        document.getElementById("attrib").innerHTML = images[demoImage].attrib;
+
+        for(let i = 0; i < viewers.length; i++){
+            const v = viewers[i]
+            for(const n of [0,1]){
+                const opt =  new Option( v.version, i);
+                opt.disabled = !v.url;
+                document.getElementById(`viewer${n}`).add(opt);
+            }
+        }
+        document.getElementById("viewer0").value = mainViewer;
+        document.getElementById("viewer1").value = compareTo;
+
+        window.reloadPage = function (){
+            let m = Number(document.getElementById("viewer0").value);
+            let c = Number(document.getElementById("viewer1").value);
+            if( mainViewer === compareTo && m !== mainViewer ) c = m ;
+            if( m > c ) [m, c] = [c, m];
+            let imgPosition = '';
+            location.search = `?i=${imageSelector.value}&v=${m}&d=${c}${imgPosition}`
+        }
+
+        OSD.viewerOptions.tileSources = images[imageSelector.value].tileSource;
+
+        setInterval( () => {
+            try{
+                document.getElementById('draw_avg').textContent =
+                    OSD.viewers[0].viewer.world.draw.perf.avg.toFixed(2);
+                document.getElementById('updt_avg').textContent =
+                    OSD.viewers[0].viewer.world.update.perf.avg.toFixed(2);
+                document.getElementById('updt_mavg').textContent =
+                    OSD.viewers[0].viewer.world.update.perf.windowAvg.toFixed(2);
+                document.getElementById('draw_cnt').textContent =
+                    OSD.viewers[0].viewer.world.draw.perf.count;
+                document.getElementById('updt_cnt').textContent =
+                    OSD.viewers[0].viewer.world.update.perf.count;
+                document.getElementById('cps').textContent =
+                    OSD.viewers[0].viewer.world.update.perf.windowCps.toFixed(0);
+
+            }catch(e){}
+        }, 250);  // update performance counters 4 times per second
+
+
+        OSD.animationHandler = (event) => {
+            try{
+                const tiledImage = OSD.viewers[0].viewer.world.getItemAt(0);
+                const scale = tiledImage.lastDrawnTileScale;
+                const level = tiledImage.lastDrawnLevel;
+                const zoom = tiledImage.viewportToImageZoom(OSD.viewers[0].viewer.viewport.getZoom(true)) * devicePixelRatio;
+                document.getElementById("zoom").value = zoom.toFixed(15);
+                document.getElementById("scale").value = scale.toFixed(15);
+                document.getElementById("perfect-btn").disabled =( scale === Math.round(scale) );
+                document.getElementById("level").textContent = level;
+                document.getElementById("lod").value = tiledImage.lodRangeFactor;
+                document.getElementById("lrf").textContent = Number(tiledImage.lodRangeFactor).toFixed(1);
+            }catch(e){}
+        }
+
+        if( Number(mainViewer) > 2 ){
+            document.getElementById("dao251").style = "display:none;";
+        }
+
+        if( mainViewer == compareTo ) {
+            OSD.viewers = [
+                viewers[document.getElementById("viewer0").value],
+            ];
+            document.getElementById("0").style.width = "1024px";
+            document.getElementById("1").style.width = "0px";
+            document.getElementById("viewer1").style.opacity = "0.2";
+            document.getElementById("0").src = "_viewer.html";
+        } else {
+            OSD.viewers = [
+                viewers[document.getElementById("viewer0").value],
+                viewers[document.getElementById("viewer1").value],
+            ];
+            document.getElementById("0").src = "_viewer.html";
+            document.getElementById("1").src = "_viewer.html";
+            document.getElementById("perf").style = "display:none;";
+
+            OSD.viewerOptions.showNavigator = true;
+
+            let isSyncing = false;
+
+            OSD.syncHandler = function (event) {
+
+                const from = this.userData?.id
+                const me    = OSD.viewers[from].viewer;
+                const other = OSD.viewers[Number(!from)].viewer;
+                if (!isSyncing && me && other){
+                    isSyncing = true;
+                    other.viewport.zoomTo(me.viewport.getZoom());
+                    other.viewport.panTo(me.viewport.getCenter());
+                    other.viewport.rotateTo?.(me.viewport.getRotation());
+                    other.viewport.setFlip?.(me.viewport.flipped);
+                    isSyncing = false;
+                }
+                try{
+                    const tiledImage = OSD.viewers[0].viewer.world.getItemAt(0);
+                    const scale = tiledImage.lastDrawnTileScale;
+                    const level = tiledImage.lastDrawnLevel;
+                    document.getElementById("scale").value = scale.toFixed(15);
+                    document.getElementById("perfect-btn").disabled =( scale === Math.round(scale) );
+                    document.getElementById("level").textContent = level;
+                }catch(e){}
+            }
+        }
+
+        window.debug = (v) => OSD.viewers.forEach( o => o.viewer.setDebugMode?.(v) )
+        window.flip  = (v) => OSD.viewers.forEach( o => { o.viewer.world.getItemAt(0).setFlip?.(v) ; o.viewer.forceRedraw(); } )
+        window.clip  = (v) => {
+            const rect = (v ? images[imageSelector.value].clip : undefined);
+            if(rect)
+                OSD.viewers.forEach( o => o.viewer.world.getItemAt(0).setClip(new o.OpenSeadragon.Rect(...rect)) )
+            else
+                OSD.viewers.forEach( o => o.viewer.world.getItemAt(0).setClip(null) )
+        }
+        window.rotate  = (v) => OSD.viewers.forEach( o => o.viewer.world.getItemAt(0).setRotation?.(v) )
+
+        window.opacity = v =>
+            OSD.viewers.forEach(o =>
+                [...Array(o.viewer.world.getItemCount()).keys()]
+                .forEach(i => o.viewer.world.getItemAt(i).setOpacity(v?.5 : 1))
+            );
+
+        window.smooth  = v =>
+            OSD.viewers.forEach( o => {
+                o.viewer.drawer.setImageSmoothingEnabled?.(v);          // OSD: the option is set per Drawer
+                o.viewer.world.getItemAt(0).imageSmoothingEnabled = v ? 'high': false
+                // [...Array(o.viewer.world.getItemCount()).keys()]        // DAO: the option is set per TiledImage
+                //     .forEach(i => {o.viewer.world.getItemAt(i).imageSmoothingEnabled = v ? 'high': false})
+            } )
+
+        const unwraps = [];
+
+        window.perf = function(v) {
+            if (v) {
+                unwraps.length = 0; // clear unwraps
+                unwraps.push( wrapMethodWithPerf( OSD.viewers[0].viewer.world,"draw", 120) );
+                unwraps.push( wrapMethodWithPerf( OSD.viewers[0].viewer.world,"update", 120) );
+            }else{
+                for( const unwrap of unwraps ) unwrap();
+                unwraps.length = 0; // clear unwraps
+            }
+        }
+
+        window.setRangeFactor = function(v) {
+            document.getElementById('lrf').textContent = Number(v).toFixed(1)
+            OSD.viewers[0].viewer.world.getItemAt(0).lodRangeFactor = v;
+        }
+
+        window.setMinPixRatio = function(v) {
+            document.getElementById('mpr').textContent = Number(v).toFixed(2)
+            OSD.viewers.forEach( o => o.viewer.world.getItemAt(0).minPixelRatio = v )
+            OSD.viewers.forEach( o => o.viewer.world.getItemAt(0).update() )
+        }
+
+        window.onScale = function(v){
+            const viewer = OSD.viewers[0].viewer;
+            const scale = viewer.world.getItemAt(0).lastDrawnTileScale;
+            const iScale = Number(v);
+            const currentZoom = viewer.viewport.getZoom();
+            viewer.viewport.zoomTo(currentZoom/scale*iScale);
+        }
+
+        window.onZoom = function(v){
+            const viewer = OSD.viewers[0].viewer;
+            v = Math.max(Number(v), 0.01);
+            const zoom = viewer.world.getItemAt(0).imageToViewportZoom( v / devicePixelRatio);
+            viewer.viewport.zoomTo(zoom);
+        }
+
+        window.onPerfect = function(){ // zoom to perfect pixels at current level
+            const viewer = OSD.viewers[0].viewer;
+            const scale = viewer.world.getItemAt(0).lastDrawnTileScale;
+            const iScale = Math.round(scale)
+            const currentZoom = viewer.viewport.getZoom();
+            viewer.viewport.zoomTo(currentZoom/scale*iScale);
+        }
+
+        // window.onGCOselect = function(value){
+        //     // OSD.viewers[0].viewer.world.getItemAt(0).setOpacity(value==='source-over' ? 0 : 1);
+        //     // OSD.viewers[1].viewer.world.getItemAt(0).setOpacity(value==='source-over' ? 0 : 1);
+        //     OSD.viewers[0].viewer.world.getItemAt(0).compositeOperation = value;
+        //     OSD.viewers[1].viewer.world.getItemAt(0).compositeOperation = value;
+        //     OSD.viewers[0].viewer.forceRedraw();
+        //     OSD.viewers[1].viewer.forceRedraw();
+        // }
+
+        // function buildGCOSelect() {
+        //     const SAFE = [
+        //         "source-over", "source-in", "source-out", "source-atop",
+        //         "destination-over", "destination-in", "destination-out", "destination-atop",
+        //         "lighter", "copy", "xor",
+        //         "multiply", "screen", "overlay", "darken", "lighten",
+        //         "difference", "exclusion"
+        //     ];
+
+        //     const UNSAFE = [
+        //         "color-dodge", "color-burn", "hard-light", "soft-light",
+        //         "hue", "saturation", "color", "luminosity"
+        //     ];
+
+        //     const sel = document.getElementById("gco_select");
+
+        //     function addGroup(label, items) {
+        //         const g = document.createElement("optgroup");
+        //         g.label = label;
+        //         for (const v of items) {
+        //             const o = document.createElement("option");
+        //             o.value = v;
+        //             o.textContent = v;
+        //             g.appendChild(o);
+        //         }
+        //         sel.appendChild(g);
+        //     }
+
+        //     addGroup("Safe (tainted canvas OK)", SAFE);
+        //     addGroup("Unsafe (may break on tainted canvas)", UNSAFE);
+        // }
+
+        // function buildViewerSelect() {
+        //     for(let i = 0; i < viewers.length; i++){
+        //         const sel = document.getElementById(`viewer${Number(!!i)}`);
+        //         sel.add(new Option( viewers[i].version, i));
+        //     }
+        // }
+
+    </script>
+</body>
+</html>
