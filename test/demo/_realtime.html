@@ -12,7 +12,7 @@
 <body style="font-family: monospace;">
 <pre style="font-size: larger;">
 Fully dynamic real-time <b>4 GigaPixel</b> image:
-    The image contains 256x256 = 65'536 cells, 256x256 pixel each at full resolution (4,294,967,296 pixels).
+    The image contains 256x256 = 65'536 "live" cells, 256x256 pixel each at full resolution.
     Tiled into 2x2 pyramid of 256x256 tiles.
     See <a href="#out">full app code</a> below.
 </pre>
@@ -29,24 +29,24 @@ Fully dynamic real-time <b>4 GigaPixel</b> image:
         <div> </div>
         <div> FPS: <span id="updt_cps" style="float: right;"></span></div>
         <div> </div>
-        <div> word.update </div>
+        <div> world.update </div>
         <div style="padding-left: 16px;">
-            <div> calls: <span id="updt_cnt" style="float: right;"></span></div>
-            <div> average(ms):<span id="updt_mav" style="float: right;"></span></div>
+            <div> avg (ms): <span id="updt_mav" style="float: right;"></span></div>
+            <div> call count: <span id="updt_cnt" style="float: right;"></span></div>
         </div>
         <div> </div>
-        <div> word.draw </div>
+        <div> world.draw </div>
         <div style="padding-left: 16px;">
-            <!-- <div> calls per sec: <span id="draw_cps" style="float: right;"></span></div> -->
-            <div> calls: <span id="draw_cnt" style="float: right;"></span></div>
-            <div> average(ms):<span id="draw_mav" style="float: right;"></span></div>
+            <div> avg (ms): <span id="draw_mav" style="float: right;"></span></div>
+            <div> call count: <span id="draw_cnt" style="float: right;"></span></div>
         </div>
         <div> </div>
-        <div> getTileImage </div>
+        <div> tileSource.getTileImage </div>
         <div style="padding-left: 16px;">
+            <div> avg (ms): <span id="tile_mav" style="float: right;"></span></div>
             <div> tiles per sec: <span id="tile_cps" style="float: right;"></span></div>
-            <div> calls: <span id="tile_cnt" style="float: right;"></span></div>
-            <div> average(ms):<span id="tile_mav" style="float: right;"></span></div>
+            <div> tiles per frame: <span id="tile_cpf" style="float: right;"></span></div>
+            <div> call count: <span id="tile_cnt" style="float: right;"></span></div>
         </div>
     </div>
 </div>
@@ -60,11 +60,7 @@ const min = window.location.origin.startsWith("http://localhost:8000") ? "" : ".
 
 await import(`../../build/openseadragon/openseadragon${min}.js`);
 
-
-if( OpenSeadragon.colorOptions ){ // does this buid include hicolor feature ??
-    OpenSeadragon.colorOptions = { colorSpace:"display-p3", colorType: "srgb" };
-}
-
+OpenSeadragon.colorOptions = { colorSpace:"display-p3", colorType: "srgb" };
 const colorSpace = OpenSeadragon.colorOptions?.colorSpace;
 
 const glyphSVG =
@@ -75,7 +71,7 @@ const glyphSVG =
 const glyphImg = new Image();
 
 glyphImg.src = URL.createObjectURL(
-    new Blob([glyphSVG], { type: 'image/svg+xml' })
+    new Blob([glyphSVG], { type: "image/svg+xml" })
 );
 
 await glyphImg.decode();
@@ -111,8 +107,8 @@ class RealTimeTileSource extends OpenSeadragon.TileSource{
             ctx.drawImage(mask, 0, 0);
         }
 
-        // expires in 1 ms if not frozen :-)
-        return { image: ctx.canvas, expiresAt: this.#frozen ? undefined : now + 1 };
+        // expires immediately if not frozen :-)
+        return { image: ctx.canvas, expiresAt: this.#frozen ? undefined : now };
     }
 // </b>
 
@@ -139,20 +135,20 @@ class RealTimeTileSource extends OpenSeadragon.TileSource{
 const tileSource = new RealTimeTileSource();
 
 const viewer = OpenSeadragon({
-    id:            "example",
-    tileSources: tileSource,
+    id:                     "example",
+    tileSources:            tileSource,
 
-    prefixUrl: "../../build/openseadragon/images/",
-    drawer: 'canvas',
-    // drawer: 'webgl',
+    prefixUrl:              "../../build/openseadragon/images/",
+    drawer:                 "canvas",
+
     //!!! maxTilesPerFrame has different meaning in dao251/openseadragon yet !!!
-    maxTilesPerFrame: 20,  // !!!!
+    maxTilesPerFrame:       20,  // !!!!
 
-    maxZoomPixelRatio: 4.00,
-    defaultZoomLevel: 3,
-    minZoomLevel: 3,
-    showRotationControl: true,
-    rotationIncrement: 30,
+    maxZoomPixelRatio:      4.00,
+    defaultZoomLevel:       3,
+    minZoomLevel:           3,
+    showRotationControl:    true,
+    rotationIncrement:      30,
 });
 // </b>
 
@@ -169,7 +165,7 @@ window._stars = ( show ) => {
 
 window._debug = (v) => viewer.setDebugMode?.(v);
 
-// Helpers
+// ------------------------------------------- Helpers
 const pseudoRandom = (n, seed = 0) => {
     n ^= seed;
     n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
@@ -183,7 +179,6 @@ function cellColor( x, y, elapsed ){
     y = y >>> 0;
     const hash = pseudoRandom( x << 8 | y );
     const speed = 5 + ( hash >>> 7 ) % 20;  // 5-25 ms per step
-
     return color( hash + Math.floor( elapsed / speed ) );
 }
 
@@ -249,26 +244,20 @@ window._perf = function(v) {
 
 function drawPerfCounters(){
     try{
-        document.getElementById("updt_cps").textContent =
-            viewer.world.update.perf.windowCps.toFixed(0);
-        document.getElementById('updt_cnt').textContent =
-            viewer.world.update.perf.count;
-        document.getElementById("updt_mav").textContent =
-            viewer.world.update.perf.windowAvg.toFixed(2);
+        const FPS = viewer.world.update.perf.windowCps;
+        document.getElementById("updt_cps").textContent = FPS.toFixed(0);
 
-        // document.getElementById("draw_cps").textContent =
-        //     viewer.world.draw.perf.windowCps.toFixed(0);
-        document.getElementById("draw_cnt").textContent =
-            viewer.world.draw.perf.count;
-        document.getElementById("draw_mav").textContent =
-            viewer.world.draw.perf.windowAvg.toFixed(2);
+        document.getElementById("updt_cnt").textContent = viewer.world.update.perf.count;
+        document.getElementById("updt_mav").textContent = viewer.world.update.perf.windowAvg.toFixed(2);
 
-        document.getElementById("tile_cps").textContent =
-            tileSource.getTileImage.perf.windowCps.toFixed(0);
-        document.getElementById("tile_cnt").textContent =
-            tileSource.getTileImage.perf.count;
-        document.getElementById("tile_mav").textContent =
-            tileSource.getTileImage.perf.windowAvg.toFixed(2);
+        document.getElementById("draw_cnt").textContent = viewer.world.draw.perf.count;
+        document.getElementById("draw_mav").textContent = viewer.world.draw.perf.windowAvg.toFixed(2);
+
+        const TPS = tileSource.getTileImage.perf.windowCps;
+        document.getElementById("tile_cps").textContent = TPS.toFixed(0);
+        document.getElementById("tile_cpf").textContent = (TPS / FPS).toFixed(0);
+        document.getElementById("tile_cnt").textContent = tileSource.getTileImage.perf.count;
+        document.getElementById("tile_mav").textContent = tileSource.getTileImage.perf.windowAvg.toFixed(2);
 
     }catch(e){}
 }
