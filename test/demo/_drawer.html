@@ -409,7 +409,7 @@
 
         OSD.viewerOptions.tileSources = images[imageSelector.value].tileSource;
 
-        setInterval( () => {
+        function drawPerfCounters(){
             try{
                 document.getElementById('draw_avg').textContent =
                     OSD.viewers[0].viewer.world.draw.perf.avg.toFixed(2);
@@ -425,8 +425,9 @@
                     OSD.viewers[0].viewer.world.update.perf.windowCps.toFixed(0);
 
             }catch(e){}
-        }, 250);  // update performance counters 4 times per second
+        }
 
+        setInterval( drawPerfCounters, 250);  // update performance counters 4 times per second
 
         OSD.animationHandler = (event) => {
             try{
