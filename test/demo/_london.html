@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>OSD Demo - London Pano</title>
+    <style type="text/css">
+        .openseadragon {
+            width: 1024px;
+            height: 768px;
+        }
+    </style>
+</head>
+<body style="font-family: monospace;">
+<pre style="font-size: larger;">
+Panoramic timelapse - <b>24 images of 460MP each</b>, tiled 512x512.
+    1 hour = 1 sec, proportional blending in the middle of the "hour" at 25 FPS.
+
+    Data taken from: https://www.mrmoco.com/worlds-first-24-hour-gigapixel-time-lapse-panorama/
+    (c) Lenstore, made by Henry Stuart (Visualise)
+
+    See <a href="#out">full app code</a> below.
+</pre>
+<div style="display: flex; font-size: larger;">
+    <div id="example" class="openseadragon"></div>
+    <div style="width: 256; margin-left: 10px; display: flex; flex-direction: column; gap: 5px;">
+        <div><input type="checkbox" onchange="_freeze(this.checked)">Freeze</div>
+        <div><input type="checkbox" onchange="_debug(this.checked)">Show Tile Grid</div>
+        <div> </div>
+        <div style="border-bottom:1px solid #000;"></div>
+        <div> </div>
+        <div><input type="checkbox" onchange="_perf(this.checked)">Measure Performance</div>
+        <div> </div>
+        <div> FPS: <span id="updt_cps" style="float: right;"></span></div>
+        <div> </div>
+        <div> world.update </div>
+        <div style="padding-left: 16px;">
+            <div> avg (ms): <span id="updt_mav" style="float: right;"></span></div>
+            <div> call count: <span id="updt_cnt" style="float: right;"></span></div>
+        </div>
+        <div> </div>
+        <div> world.draw </div>
+        <div style="padding-left: 16px;">
+            <div> avg (ms): <span id="draw_mav" style="float: right;"></span></div>
+            <div> call count: <span id="draw_cnt" style="float: right;"></span></div>
+        </div>
+        <div> </div>
+        <div> tileSource.getTileImage </div>
+        <div style="padding-left: 16px;">
+            <div> avg (ms): <span id="tile_mav" style="float: right;"></span></div>
+            <div> tiles per sec: <span id="tile_cps" style="float: right;"></span></div>
+            <div> tiles per frame: <span id="tile_cpf" style="float: right;"></span></div>
+            <div> call count: <span id="tile_cnt" style="float: right;"></span></div>
+        </div>
+    </div>
+</div>
+<pre id="out"></pre>
+
+<script id="code" type="module">
+// Initialization <!--
+//--><br> ... <!--
+const min = window.location.origin.startsWith("http://localhost:8000") ? "" : ".min"
+await import(`../../build/openseadragon/openseadragon${min}.js`);
+// --><br>//
+const tileCache = new OpenSeadragon.TileCache( 2000 );
+
+class LondonTileSource extends OpenSeadragon.TileSource{
+    #baseURL
+    #hour
+
+    fetchOptions = {}
+
+    constructor( hour ){
+        // Original pyramid is not normalized and not perfectly adjusted on hi-res levels,
+        //  so only use 1/4 resolution for the demo
+
+        super({ height: 10015, width: 45984, tileSize: 512, minLevel: 12, maxLevel: 16 });
+        // super({ height: 40058, width: 183936, tileSize: 512, minLevel: 12, maxLevel: 18 });
+
+        this.#hour = hour = hour % 24;
+        const hour12 =  ( hour === 12 ) ? "12am" :         // bug on their site !!!
+            `${String(hour % 12 || 12).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
+        const id = String(( hour + 14 ) % 24 + 1).padStart(2, "0");
+        const prefix = `${id}_${hour12}`
+        this.#baseURL = `https://s3.eu-west-2.amazonaws.com/content.verve/24-hour-london/${prefix}/${prefix}.tiles/`
+    }
+
+    getTileUrl ( level, x, y){
+        const l = level - 11
+        const xx = String(x+1).padStart(3,"0");
+        const yy = String(y+1).padStart(3,"0");
+        const tileURL = `l${l}/${yy}/l${l}_${yy}_${xx}.jpg`;
+        return this.#baseURL + tileURL;
+    }
+
+    async getTileImage (level, x, y, options){
+        const cacheKey = `${this.#hour}/${level}/${x}/${y}`;
+        const data = tileCache.use( cacheKey );
+        if( data ){
+            return data
+        }
+        // fetch data via HTTP (standard OSD TileSource), then decode to ImageBitmap
+        const image = await super.getTileImage(level, x, y, options).then((data) => createImageBitmap( data.image ));
+        tileCache.set( cacheKey, {image} )
+        return {image};
+    }
+
+}
+
+class TimelapseTileSource extends OpenSeadragon.TileSource{
+    #london = {}
+    #frozen
+
+    constructor(){
+        // super({ height: 40058, width: 183936, tileSize: 512, minLevel: 12, maxLevel: 18 });
+        super({ height: 10015, width: 45984, tileSize: 512, minLevel: 12, maxLevel: 16 });
+        for(let i=0; i<24; i++ ){
+            this.#london[i] = new LondonTileSource(i)
+        }
+        this.lodRangeFactor = Math.SQRT2;
+    }
+
+    async getTileImage (level, x, y){
+        // play one hour for 1 sec
+        const INTERVAL = 1000
+        // change blending opacity 25 times per sec
+        const TICK = 40
+
+        const now = ( this.#frozen ? this.#frozen : Date.now() ) % ( 24 * INTERVAL )
+        const ctx = new OffscreenCanvas(512, 512).getContext("2d");
+
+        const hour = now / INTERVAL;
+        const hour0 = Math.floor( hour );
+        const hour1 = ( hour0 + 1 ) % 24; // 24 hours lapse
+
+        const data = await Promise.all ([
+            this.#london[hour0].getTileImage(level, x, y),
+            this.#london[hour1].getTileImage(level, x, y),
+        ])
+        ctx.drawImage(data[0].image, 0, 0);
+         ctx.globalAlpha = hour - hour0;
+        ctx.drawImage(data[1].image, 0, 0);
+
+        return {image: ctx.canvas, expiresAt: this.#frozen ? undefined : now + TICK };
+    }
+
+    freeze ( freeze ){
+        this.#frozen = freeze ? Date.now() : undefined
+    }
+}
+//<b>
+const tileSource = new TimelapseTileSource();
+
+const viewer = OpenSeadragon({
+    id:                     "example",
+    tileSources:            tileSource,
+
+    prefixUrl:              "../../build/openseadragon/images/",
+    drawer:                 "canvas",
+    //!!! maxTilesPerFrame has different meaning in dao251/openseadragon yet !!!
+    maxTilesPerFrame:       20,  // !!!!
+
+    maxZoomPixelRatio:      Math.SQRT2,
+    showRotationControl:    true,
+    rotationIncrement:      30,
+});
+//</b>
+// ------------------------------------------- Animation Controls
+window._freeze = ( freeze ) => {
+    tileSource.freeze( freeze );
+    viewer.world.getItemAt(0).invalidate?.();
+}
+
+window._debug = (v) => viewer.setDebugMode?.(v);
+
+// Performance counters<!--
+//--><br> ... <!--
+import { wrapMethodWithPerf } from "./perf-counter.js";
+
+const unwraps = [];
+// const perfWindow = 240; // call count for rolling figures
+
+window._perf = function(v) {
+    if (v) {
+        unwraps.length = 0; // clear unwraps
+        unwraps.push( wrapMethodWithPerf( viewer.world, "update",       60) );
+        unwraps.push( wrapMethodWithPerf( viewer.world, "draw",         60) );
+        unwraps.push( wrapMethodWithPerf( tileSource,   "getTileImage", 480) );
+    }else{
+        for( const unwrap of unwraps )
+            unwrap();
+        unwraps.length = 0; // clear unwraps
+    }
+}
+
+function drawPerfCounters(){
+    try{
+        const FPS = viewer.world.update.perf.windowCps;
+        document.getElementById("updt_cps").textContent = FPS.toFixed(0);
+
+        document.getElementById("updt_cnt").textContent = viewer.world.update.perf.count.toLocaleString('en-UK');
+        document.getElementById("updt_mav").textContent = viewer.world.update.perf.windowAvg.toFixed(2);
+
+        document.getElementById("draw_cnt").textContent = viewer.world.draw.perf.count.toLocaleString('en-UK');
+        document.getElementById("draw_mav").textContent = viewer.world.draw.perf.windowAvg.toFixed(2);
+
+        const TPS = tileSource.getTileImage.perf.windowCps;
+        document.getElementById("tile_cps").textContent = TPS.toFixed(0);
+        document.getElementById("tile_cpf").textContent = (TPS / FPS).toFixed(0);
+        document.getElementById("tile_cnt").textContent = tileSource.getTileImage.perf.count.toLocaleString('en-UK');
+        document.getElementById("tile_mav").textContent = tileSource.getTileImage.perf.windowAvg.toFixed(2);
+
+    }catch(e){}
+}
+
+setInterval( drawPerfCounters, 125);
+// --><br>//
+</script>
+
+<script>
+  document.getElementById("out").innerHTML =
+    document.getElementById("code").innerHTML;
+</script>
+
+
+</body>
+</html>

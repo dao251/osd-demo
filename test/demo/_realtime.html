@@ -247,16 +247,16 @@ function drawPerfCounters(){
         const FPS = viewer.world.update.perf.windowCps;
         document.getElementById("updt_cps").textContent = FPS.toFixed(0);
 
-        document.getElementById("updt_cnt").textContent = viewer.world.update.perf.count;
+        document.getElementById("updt_cnt").textContent = viewer.world.update.perf.count.toLocaleString('en-UK');
         document.getElementById("updt_mav").textContent = viewer.world.update.perf.windowAvg.toFixed(2);
 
-        document.getElementById("draw_cnt").textContent = viewer.world.draw.perf.count;
+        document.getElementById("draw_cnt").textContent = viewer.world.draw.perf.count.toLocaleString('en-UK');
         document.getElementById("draw_mav").textContent = viewer.world.draw.perf.windowAvg.toFixed(2);
 
         const TPS = tileSource.getTileImage.perf.windowCps;
         document.getElementById("tile_cps").textContent = TPS.toFixed(0);
         document.getElementById("tile_cpf").textContent = (TPS / FPS).toFixed(0);
-        document.getElementById("tile_cnt").textContent = tileSource.getTileImage.perf.count;
+        document.getElementById("tile_cnt").textContent = tileSource.getTileImage.perf.count.toLocaleString('en-UK');
         document.getElementById("tile_mav").textContent = tileSource.getTileImage.perf.windowAvg.toFixed(2);
 
     }catch(e){}
