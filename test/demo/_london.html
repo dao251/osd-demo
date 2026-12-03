@@ -60,7 +60,7 @@ Panoramic timelapse - <b>24 images of 460MP each</b>, tiled 512x512.
 const min = window.location.origin.startsWith("http://localhost:8000") ? "" : ".min"
 await import(`../../build/openseadragon/openseadragon${min}.js`);
 // --><br>//
-const tileCache = new OpenSeadragon.TileCache( 2000 );
+const tileCache = new OpenSeadragon.TileCache( 200 );
 
 class LondonTileSource extends OpenSeadragon.TileSource{
     #baseURL
