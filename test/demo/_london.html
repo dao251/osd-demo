@@ -17,12 +17,13 @@ Panoramic timelapse - <b>24 images of 460MP each</b>, tiled 512x512.
     Data taken from: https://www.mrmoco.com/worlds-first-24-hour-gigapixel-time-lapse-panorama/
     (c) Lenstore, made by Henry Stuart (Visualise)
 
-    See <a href="#out">full app code</a> below.
+    See <a href="#out">full app code</a> ( ~100 lines) below.
 </pre>
 <div style="display: flex; font-size: larger;">
     <div id="example" class="openseadragon"></div>
-    <div style="width: 256; margin-left: 10px; display: flex; flex-direction: column; gap: 5px;">
+    <div style="width: 300; margin-left: 10px; display: flex; flex-direction: column; gap: 5px;">
         <div><input type="checkbox" onchange="_freeze(this.checked)">Freeze</div>
+        <div><input type="checkbox" onchange="_clock(this.checked)">Show Clock</div>
         <div><input type="checkbox" onchange="_debug(this.checked)">Show Tile Grid</div>
         <div> </div>
         <div style="border-bottom:1px solid #000;"></div>
@@ -60,17 +61,19 @@ Panoramic timelapse - <b>24 images of 460MP each</b>, tiled 512x512.
 const min = window.location.origin.startsWith("http://localhost:8000") ? "" : ".min"
 await import(`../../build/openseadragon/openseadragon${min}.js`);
 // --><br>//
-const tileCache = new OpenSeadragon.TileCache( 200 );
+// use simple LRU cache for decoded images to avoid HTTP refetching/re-decoding
+const tileCache = new OpenSeadragon.TileCache( 2000 );
 
 class LondonTileSource extends OpenSeadragon.TileSource{
     #baseURL
     #hour
 
-    fetchOptions = {}
+    fetchOptions = {} // need fetch() because of CORS
 
+    // use separate TileSources for "hour" panoramas
     constructor( hour ){
-        // Original pyramid is not normalized and not perfectly adjusted on hi-res levels,
-        //  so only use 1/4 resolution for the demo
+        // Original pyramid was not normalized and was not perfectly adjusted
+        // between "hours" on hi-res levels, so only use 1/4 resolution for the demo
 
         super({ height: 10015, width: 45984, tileSize: 512, minLevel: 12, maxLevel: 16 });
         // super({ height: 40058, width: 183936, tileSize: 512, minLevel: 12, maxLevel: 18 });
@@ -93,12 +96,13 @@ class LondonTileSource extends OpenSeadragon.TileSource{
 
     async getTileImage (level, x, y, options){
         const cacheKey = `${this.#hour}/${level}/${x}/${y}`;
-        const data = tileCache.use( cacheKey );
-        if( data ){
-            return data
-        }
-        // fetch data via HTTP (standard OSD TileSource), then decode to ImageBitmap
+
+        const data = tileCache.use( cacheKey ); // LRU cache discipline
+        if( data ) return data;
+
+        // fetch data via HTTP (default HTTP TileSource), then decode to ImageBitmap
         const image = await super.getTileImage(level, x, y, options).then((data) => createImageBitmap( data.image ));
+        // cache the image
         tileCache.set( cacheKey, {image} )
         return {image};
     }
@@ -106,44 +110,60 @@ class LondonTileSource extends OpenSeadragon.TileSource{
 }
 
 class TimelapseTileSource extends OpenSeadragon.TileSource{
-    #london = {}
-    #frozen
+    #london = {} // Array of LondonTileSources for 24 "hour" panoramas
+    #frozen      // the moment in time when frozen
+    #showClock
 
     constructor(){
-        // super({ height: 40058, width: 183936, tileSize: 512, minLevel: 12, maxLevel: 18 });
         super({ height: 10015, width: 45984, tileSize: 512, minLevel: 12, maxLevel: 16 });
         for(let i=0; i<24; i++ ){
             this.#london[i] = new LondonTileSource(i)
         }
-        this.lodRangeFactor = Math.SQRT2;
+        this.#showClock = false
     }
 
     async getTileImage (level, x, y){
-        // play one hour for 1 sec
+        // play one "hour" for 1 sec
         const INTERVAL = 1000
-        // change blending opacity 25 times per sec
+        // change blending opacity (0 -> 1) 25 times per sec
         const TICK = 40
 
-        const now = ( this.#frozen ? this.#frozen : Date.now() ) % ( 24 * INTERVAL )
+        const now = (this.#frozen || Date.now() ) % ( 24 * INTERVAL )
         const ctx = new OffscreenCanvas(512, 512).getContext("2d");
 
         const hour = now / INTERVAL;
         const hour0 = Math.floor( hour );
-        const hour1 = ( hour0 + 1 ) % 24; // 24 hours lapse
+        const hour1 = ( hour0 + 1 ) % 24;
 
         const data = await Promise.all ([
-            this.#london[hour0].getTileImage(level, x, y),
-            this.#london[hour1].getTileImage(level, x, y),
+            this.#london[hour0].getTileImage(level, x, y), // tile image at the beginning of the "hour"
+            this.#london[hour1].getTileImage(level, x, y), // tile image at the beginning of the next "hour"
         ])
-        ctx.drawImage(data[0].image, 0, 0);
-         ctx.globalAlpha = hour - hour0;
-        ctx.drawImage(data[1].image, 0, 0);
+        ctx.save();
+            ctx.drawImage(data[0].image, 0, 0);
+            ctx.globalAlpha = hour - hour0;         // blending proportionaly
+            ctx.drawImage(data[1].image, 0, 0);
 
+            if( this.#showClock ){
+                ctx.globalAlpha = 0.5;
+                ctx.fillStyle = "white"
+                ctx.font = "50px monospace"
+                const minute = Math.floor(( hour - hour0 ) * 60);
+                const text = `${String(hour0).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+                ctx.fillText( text, 300, 50);
+            }
+        ctx.restore();
+
+        // tile image expires in TICK ms ( 40ms = 25FPS )
         return {image: ctx.canvas, expiresAt: this.#frozen ? undefined : now + TICK };
     }
 
     freeze ( freeze ){
         this.#frozen = freeze ? Date.now() : undefined
+    }
+
+    showClock( show ){
+        this.#showClock = !!show
     }
 }
 //<b>
@@ -158,6 +178,8 @@ const viewer = OpenSeadragon({
     //!!! maxTilesPerFrame has different meaning in dao251/openseadragon yet !!!
     maxTilesPerFrame:       20,  // !!!!
 
+    lodRangeFactor: Math.SQRT2,  // better performance for the demo on slow computers :-)
+
     maxZoomPixelRatio:      Math.SQRT2,
     showRotationControl:    true,
     rotationIncrement:      30,
@@ -169,6 +191,11 @@ window._freeze = ( freeze ) => {
     viewer.world.getItemAt(0).invalidate?.();
 }
 
+window._clock = ( show ) => {
+    tileSource.showClock( show );
+    viewer.world.getItemAt(0).invalidate?.();
+}
+
 window._debug = (v) => viewer.setDebugMode?.(v);
 
 // Performance counters<!--
@@ -176,13 +203,12 @@ window._debug = (v) => viewer.setDebugMode?.(v);
 import { wrapMethodWithPerf } from "./perf-counter.js";
 
 const unwraps = [];
-// const perfWindow = 240; // call count for rolling figures
 
 window._perf = function(v) {
     if (v) {
         unwraps.length = 0; // clear unwraps
-        unwraps.push( wrapMethodWithPerf( viewer.world, "update",       60) );
-        unwraps.push( wrapMethodWithPerf( viewer.world, "draw",         60) );
+        unwraps.push( wrapMethodWithPerf( viewer.world, "update",       120) );  // sliding window = 120 calls
+        unwraps.push( wrapMethodWithPerf( viewer.world, "draw",         120) );
         unwraps.push( wrapMethodWithPerf( tileSource,   "getTileImage", 480) );
     }else{
         for( const unwrap of unwraps )
