@@ -2,6 +2,7 @@
 <html>
 <head>
     <title>OSD Demo - London Pano</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
     <style type="text/css">
         .openseadragon {
             width: 1024px;
@@ -15,12 +16,12 @@ Panoramic timelapse - <b>24 images of 460MP each</b>, tiled 512x512.
     1 hour = 1 sec, proportional blending in the middle of the "hour" at 25 FPS.
 
     Data taken from: https://www.mrmoco.com/worlds-first-24-hour-gigapixel-time-lapse-panorama/
-    (c) Lenstore, made by Henry Stuart (Visualise)
+    (c) Lenstore, shot by Henry Stuart (Visualise)
 
     See <a href="#out">full app code</a> ( ~100 lines) below.
 </pre>
 <div style="display: flex; font-size: larger;">
-    <div id="example" class="openseadragon"></div>
+    <div id="london" class="openseadragon"></div>
     <div style="width: 300; margin-left: 10px; display: flex; flex-direction: column; gap: 5px;">
         <div><input type="checkbox" onchange="_freeze(this.checked)">Freeze</div>
         <div><input type="checkbox" onchange="_clock(this.checked)">Show Clock</div>
@@ -60,54 +61,62 @@ Panoramic timelapse - <b>24 images of 460MP each</b>, tiled 512x512.
 //--><br> ... <!--
 const min = window.location.origin.startsWith("http://localhost:8000") ? "" : ".min"
 await import(`../../build/openseadragon/openseadragon${min}.js`);
-// --><br>//
-// we need a cache for decoded images to avoid HTTP refetching/re-decoding
-// in the middle of the 'hour'.
-// this tileCache lives outside OSD, we reuse helpful class (simpliest LRU cache)
-const tileCache = new OpenSeadragon.TileCache( 250 );
+
+// const [ height, width, tileSize, minLevel, maxLevel ] = [ 40058, 183936, 512, 12, 18 ]
+
+// Original pyramid was not normalized and was not perfectly adjusted between "hours" on hi-res levels
+// So I use 1/4 resolution for the demo
+const [ height, width, tileSize, minLevel, maxLevel ] = [ 10036,  46080, 512, 12, 16 ]
+
+// --><br>// --------------
+
+// app-side cache for decoded images to avoid HTTP refetching/re-decoding in the middle of the 'hour'.
+// this tileCache lives outside OSD, just reuse a helpful class (simpliest LRU cache)
+const tileCache = new OpenSeadragon.TileCache( {maxImageCacheCount: 300} );
 
 class LondonTileSource extends OpenSeadragon.TileSource{
     #baseURL
     #hour
     fetchOptions = {} // need fetch() because of CORS
 
-    // use separate TileSources for each "hour" panoramas
+    // use separate TileSource for each of the "hour" panoramas
     constructor( hour ){
-        // Original pyramid was not normalized and was not perfectly adjusted
-        // between "hours" on hi-res levels, so only use 1/4 resolution for the demo
-
-        super({ height: 10015, width: 45984, tileSize: 512, minLevel: 12, maxLevel: 16 });
-        // super({ height: 40058, width: 183936, tileSize: 512, minLevel: 12, maxLevel: 18 });
+        super({ height, width, tileSize, minLevel, maxLevel });
 
         this.#hour = hour = hour % 24;
-        const hour12 =  ( hour === 12 ) ? "12am" :         // naming bug on their site :-)
+        const hour12 =  ( hour === 12 ) ? "12am" :         // naming "bug" on Lenstore site :-)
             `${String(hour % 12 || 12).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
         const id = String(( hour + 14 ) % 24 + 1).padStart(2, "0");
         const prefix = `${id}_${hour12}`
-        this.#baseURL = `https://s3.eu-west-2.amazonaws.com/content.verve/24-hour-london/${prefix}/${prefix}.tiles/`
+        this.#baseURL = `https://s3.eu-west-2.amazonaws.com/content.verve/24-hour-london/${prefix}/${prefix}.tiles`
     }
 
     getTileUrl ( level, x, y){
         const l = level - 11
         const xx = String(x+1).padStart(3,"0");
         const yy = String(y+1).padStart(3,"0");
-        const tileURL = `l${l}/${yy}/l${l}_${yy}_${xx}.jpg`;
-        return this.#baseURL + tileURL;
+        return `${this.#baseURL}/l${l}/${yy}/l${l}_${yy}_${xx}.jpg`;
     }
 
-    async getTileImage (level, x, y, options){
+    getTileImage (level, x, y, options){
         const cacheKey = `${this.#hour}/${level}/${x}/${y}`;
 
-        const data = tileCache.use( cacheKey ); // LRU cache discipline
-        if( data ) return data;
+        let promise = tileCache.use( cacheKey );
+        if( promise ) return promise;
 
-        // fetch data via HTTP (default HTTP TileSource), then decode to ImageBitmap
-        const image = await super.getTileImage(level, x, y, options).then((data) => createImageBitmap( data.image ));
-        // cache the image
-        tileCache.set( cacheKey, {image} )
-        return {image};
+        // fetch data via HTTP (default HTTP TileSource), then decode
+        promise = super.getTileImage(level, x, y, options)                  // returns blob
+            .then(data => OpenSeadragon.Utils.toRasterImage(data.image))    // decodes
+            .then(result => ({ image: result.img }))
+            .catch(err => {
+                tileCache.delete(cacheKey); // don't cache failures
+                throw err;
+            });
+
+        tileCache.set(cacheKey, promise);
+
+        return promise;
     }
-
 }
 
 class TimelapseTileSource extends OpenSeadragon.TileSource{
@@ -116,18 +125,17 @@ class TimelapseTileSource extends OpenSeadragon.TileSource{
     #showClock
 
     constructor(){
-        super({ height: 10015, width: 45984, tileSize: 512, minLevel: 12, maxLevel: 16 });
+        super({ height, width, tileSize, minLevel, maxLevel });
+        // create 24 London TileSources
         for(let i=0; i<24; i++ ){
             this.#london[i] = new LondonTileSource(i)
         }
         this.#showClock = false
     }
 
-    async getTileImage (level, x, y){
-        // play one "hour" for 1 sec = 1000ms
-        const INTERVAL = 1000
-        // change blending opacity (0 -> 1) 25 times per sec (every 40ms)
-        const TICK = 40
+    async getTileImage (level, x, y, options){
+        const INTERVAL = 1000   // play one "hour" for 1 sec = 1000ms
+        const TICK = 40         // change blending opacity (0->1) 25 times per sec (every 40ms)
 
         const now = (this.#frozen || Date.now() ) % ( 24 * INTERVAL )
         const ctx = new OffscreenCanvas(512, 512).getContext("2d");
@@ -137,8 +145,8 @@ class TimelapseTileSource extends OpenSeadragon.TileSource{
         const hour1 = ( hour0 + 1 ) % 24;
 
         const data = await Promise.all ([
-            this.#london[hour0].getTileImage(level, x, y), // tile image at the beginning of the "hour"
-            this.#london[hour1].getTileImage(level, x, y), // tile image at the beginning of the next "hour"
+            this.#london[hour0].getTileImage(level, x, y, options), // tile image at the beginning of the "hour"
+            this.#london[hour1].getTileImage(level, x, y, options), // tile image at the beginning of the next "hour"
         ])
 
         ctx.save();
@@ -146,60 +154,56 @@ class TimelapseTileSource extends OpenSeadragon.TileSource{
             ctx.drawImage(data[0].image, 0, 0);
             ctx.globalAlpha = hour - hour0;         // blending proportionaly
             ctx.drawImage(data[1].image, 0, 0);
+
             // draw digital clock
             if( this.#showClock ){
                 ctx.globalAlpha = 0.5;
                 ctx.fillStyle = "white"
                 ctx.font = "50px monospace"
+                ctx.textAlign = "right"
                 const minute = Math.floor(( hour - hour0 ) * 60);
-                const text = `${String(hour0).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
-                ctx.fillText( text, 300, 50);
+                const text = `${hour0 % 12 || 12}:${String(minute).padStart(2, "0")} ${hour0 < 12 ? "AM" : "PM"}`
+                ctx.fillText( text, 500, 50);
             }
         ctx.restore();
 
-        // preload this tile for next 'hour'
+        // preload this tile for the next 'hour'
         const hour2 = ( hour1 + 1 ) % 24;
-        if( (hour-hour0) < 0.07 && !tileCache.has(`${hour2}/${level}/${x}/${y}`) ){
-            //no await; in real app we would also need request deduplication
-            this.#london[hour2].getTileImage(level, x, y)
+        if( (hour-hour0) < 0.1 && !tileCache.has(`${hour2}/${level}/${x}/${y}`) ){
+            this.#london[hour2].getTileImage(level, x, y, options)   // no await here !!!
         }
 
-        // tile image expires in TICK ms or does not expire if frozen
+        // tile image expires in TICK ms or does not expire when frozen
         return {image: ctx.canvas, expiresAt: this.#frozen ? undefined : now + TICK };
     }
 
-    freeze ( freeze ){
-        this.#frozen = freeze ? Date.now() : undefined
-    }
+    freeze      = (freeze) => this.#frozen = freeze ? Date.now() : undefined;
+    showClock   = ( show ) => this.#showClock = !!show;
 
-    showClock( show ){
-        this.#showClock = !!show
-    }
 }
 //<b>
 const tileSource = new TimelapseTileSource();
 
 const viewer = OpenSeadragon({
-    id:                     "example",
+    id:                     "london",
     tileSources:            tileSource,
     prefixUrl:              "../../build/openseadragon/images/",
     drawer:                 "canvas",
-    maxTilesPerFrame:       20,         //!!! maxTilesPerFrame has different meaning in dao251/openseadragon yet !!!
-    lodRangeFactor:         Math.SQRT2, // better performance for the demo on slow computers :-)
-    maxZoomPixelRatio:      Math.SQRT2,
+    maxTilesPerFrame:       20,     // !!! maxTilesPerFrame has different meaning in dao251/openseadragon yet !!!
     showRotationControl:    true,
-    rotationIncrement:      30,
+    showFullPageControl:    false,  // sorry, no 4K for the demo yet :-)
+    rotationIncrement:      30,     // Australians will have to click 6 times...
 });
 //</b>
 // ------------------------------------------- Animation Controls
 window._freeze = ( freeze ) => {
     tileSource.freeze( freeze );
-    viewer.world.getItemAt(0).invalidate();
+    viewer.world.getItemAt(0).invalidate(); // marks all the cached tiles expired, so that OSD re-requested them
 }
 
 window._clock = ( show ) => {
     tileSource.showClock( show );
-    viewer.world.getItemAt(0).invalidate();
+    viewer.world.getItemAt(0).invalidate(); // marks all the cached tiles expired, so that OSD re-requested them
 }
 
 window._debug = (v) => viewer.setDebugMode(v);
@@ -236,14 +240,14 @@ function drawPerfCounters(){
 
         const TPS = tileSource.getTileImage.perf.windowCps;
         document.getElementById("tile_cps").textContent = TPS.toFixed(0);
-        document.getElementById("tile_cpf").textContent = (TPS / FPS).toFixed(0);
+        document.getElementById("tile_cpf").textContent = ( TPS / FPS ).toFixed(0);
         document.getElementById("tile_cnt").textContent = tileSource.getTileImage.perf.count.toLocaleString('en-UK');
         document.getElementById("tile_mav").textContent = tileSource.getTileImage.perf.windowAvg.toFixed(2);
 
     }catch(e){}
 }
 
-setInterval( drawPerfCounters, 125);
+setInterval( drawPerfCounters, 250);
 // --><br>//
 </script>
 
