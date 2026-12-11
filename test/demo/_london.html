@@ -23,7 +23,7 @@ Panoramic timelapse - <b>24 images of 460MP each</b>, tiled 512x512.
 <div style="display: flex; font-size: larger;">
     <div id="london" class="openseadragon"></div>
     <div style="width: 300; margin-left: 10px; display: flex; flex-direction: column; gap: 5px;">
-        <div><input type="checkbox" onchange="_freeze(this.checked)">Freeze</div>
+        <div><input id="freeze" type="checkbox" onchange="_freeze(this.checked)">Freeze</div>
         <div><input type="checkbox" onchange="_clock(this.checked)">Show Clock</div>
         <div><input type="checkbox" onchange="_debug(this.checked)">Show Tile Grid</div>
         <div> </div>
@@ -67,6 +67,9 @@ await import(`../../build/openseadragon/openseadragon${min}.js`);
 // Original pyramid was not normalized and was not perfectly adjusted between "hours" on hi-res levels
 // So I use 1/4 resolution for the demo
 const [ height, width, tileSize, minLevel, maxLevel ] = [ 10036,  46080, 512, 12, 16 ]
+
+const appStartedAt = Date.now();
+let appFrozenFor = 0;
 
 // --><br>// --------------
 
@@ -137,7 +140,7 @@ class TimelapseTileSource extends OpenSeadragon.TileSource{
         const INTERVAL = 1000   // play one "hour" for 1 sec = 1000ms
         const TICK = 40         // change blending opacity (0->1) 25 times per sec (every 40ms)
 
-        const now = (this.#frozen || Date.now() ) % ( 24 * INTERVAL )
+        const now = (this.#frozen || this.elapsed ) % ( 24 * INTERVAL )
         const ctx = new OffscreenCanvas(512, 512).getContext("2d");
 
         const hour = now / INTERVAL;
@@ -174,12 +177,22 @@ class TimelapseTileSource extends OpenSeadragon.TileSource{
         }
 
         // tile image expires in TICK ms or does not expire when frozen
-        return {image: ctx.canvas, expiresAt: this.#frozen ? undefined : now + TICK };
+        return {image: ctx.canvas, expiresAt: this.#frozen ? undefined : now + TICK }
     }
 
-    freeze      = (freeze) => this.#frozen = freeze ? Date.now() : undefined;
-    showClock   = ( show ) => this.#showClock = !!show;
+    freeze (freeze){
+        if (!!this.#frozen === !!freeze) return
+        if (freeze){
+            this.#frozen = this.elapsed
+        } else {
+            appFrozenFor += this.elapsed - this.#frozen
+            this.#frozen = undefined;
+        }
+    }
 
+    showClock   = ( show ) => this.#showClock = !!show
+
+    get elapsed(){ return Date.now() - appStartedAt - appFrozenFor }
 }
 //<b>
 const tileSource = new TimelapseTileSource();
@@ -248,6 +261,30 @@ function drawPerfCounters(){
 }
 
 setInterval( drawPerfCounters, 250);
+
+function freezeApp(){
+    const cb = document.getElementById("freeze");
+    if(!cb.checked) cb.click();
+}
+
+setTimeout( () => {
+    freezeApp();
+    alert(`
+This app consumes a significant amount of CPU and GPU resources.
+To reduce unnecessary power consumption, especially when left unattended,
+animations are automatically frozen after 10 minutes of continuous operation.`
+    )
+    let lastFreezeBucket = 0;
+    setInterval( ()=>{
+        const minutesElapsed = Math.floor( (Date.now() - appStartedAt - appFrozenFor ) / 60000 )
+        const bucket = Math.floor(minutesElapsed / 10);
+        if (bucket > lastFreezeBucket) {
+            lastFreezeBucket = bucket;
+            freezeApp();
+        }
+    }, 10000);
+}, 600000)
+
 // --><br>//
 </script>
 

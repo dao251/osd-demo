@@ -19,7 +19,7 @@ Fully dynamic real-time <b>4 GigaPixel</b> image:
 <div style="display: flex; font-size: larger;">
     <div id="example" class="openseadragon"></div>
     <div style="width: 256; margin-left: 10px; display: flex; flex-direction: column; gap: 5px;">
-        <div><input type="checkbox" onchange="_freeze(this.checked)">Freeze</div>
+        <div><input id="freeze" type="checkbox" onchange="_freeze(this.checked)">Freeze</div>
         <div><input type="checkbox" checked onchange="_stars(this.checked)">Show Stars</div>
         <div><input type="checkbox" onchange="_debug(this.checked)">Show Tile Grid</div>
         <div> </div>
@@ -76,10 +76,13 @@ glyphImg.src = URL.createObjectURL(
 
 await glyphImg.decode();
 
+const appStartedAt = Date.now();
+let appFrozenFor = 0;
+
 // --><br>//
 
 class RealTimeTileSource extends OpenSeadragon.TileSource{
-    #frozen                 // Date.now() when frozen or undefined
+    #frozen                 // the moment in time when frozen
     #showStars = true       //
     #starsMask = {};        // pre-computed tile masks [level][rotationStep]
 
@@ -87,7 +90,7 @@ class RealTimeTileSource extends OpenSeadragon.TileSource{
     getTileImage(level, x, y) {
         const ctx = new OffscreenCanvas(256, 256).getContext("2d", { colorSpace });
 
-        const now = this.#frozen || Date.now();
+        const now = this.#frozen || this.elapsed;
         const rotationStep = Math.floor( now / 71 ) % 120; // a step every 71ms
         const mask = this.#starsMask[level][rotationStep];
 
@@ -122,13 +125,20 @@ class RealTimeTileSource extends OpenSeadragon.TileSource{
         }
     }
 
-    showStars( show ){
-        this.#showStars = !!show
+    showStars = ( show ) => this.#showStars = !!show
+
+    freeze (freeze){
+        if (!!this.#frozen === !!freeze) return
+        if (freeze){
+            this.#frozen = this.elapsed
+        } else {
+            appFrozenFor += this.elapsed - this.#frozen
+            this.#frozen = undefined;
+        }
     }
 
-    freeze ( freeze ){
-        this.#frozen = freeze ? Date.now() : undefined
-    }
+    get elapsed(){ return Date.now() - appStartedAt - appFrozenFor }
+
 }
 
 // <b style="color:navy;">
@@ -262,7 +272,30 @@ function drawPerfCounters(){
     }catch(e){}
 }
 
-setInterval( drawPerfCounters, 125);
+setInterval( drawPerfCounters, 250);
+
+function freezeApp(){
+    const cb = document.getElementById("freeze");
+    if(!cb.checked) cb.click();
+}
+
+setTimeout( () => {
+    freezeApp();
+    alert(`
+This app consumes a significant amount of CPU and GPU resources.
+To reduce unnecessary power consumption, especially when left unattended,
+animations are automatically frozen after 10 minutes of continuous operation.`
+    )
+    let lastFreezeBucket = 0;
+    setInterval( ()=>{
+        const minutesElapsed = Math.floor( (Date.now() - appStartedAt - appFrozenFor ) / 60000 )
+        const bucket = Math.floor(minutesElapsed / 10);
+        if (bucket > lastFreezeBucket) {
+            lastFreezeBucket = bucket;
+            freezeApp();
+        }
+    }, 10000);
+}, 600000)
 // --><br>//
 </script>
 
