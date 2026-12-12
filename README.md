@@ -40,7 +40,7 @@ Some features introduced in v6 (which are outside the rendering engine, e.g. new
 will eventually be cherry-picked. I don't publish dao251/openseadragon updates very often, although newer features may appear in the demo.
 In particular, there is support for wide color gamut (color profiles) and HDR (high color resolition) images. 
 
-As an experimental feature, there is a couple of demos of **deep zoom motion images**:
+As an experimental feature, there is a couple of demos of **deep zoom motion images**:<br>
 [**Panoramic Lodon timelapse**](https://dao251.github.io/osd-demo/test/demo/_london.html)<br>
 [**Dynamic 4GP motion image**](https://dao251.github.io/osd-demo/test/demo/_realtime.html)<br>
 
