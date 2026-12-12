@@ -30,12 +30,17 @@ and some of the tile-related events (tile-drawing, tile-unload, etc.). Most of t
 Support for non‑2×2 pyramids requires clear, purely technical work.
 A full list of currently unsupported features will be available [here](https://github.com/dao251/osd-demo/discussions/3).
 
-The dao251 fork is **based on OSD v5**.<br> 
-This is because v6 introduced extensive core changes that I am particularly skeptical about.
-Some features introduced in v6 outside the rendering engine (e.g. new TileSources, MouseTracker, and Overlay fixes)
-will eventually be cherry-picked. I don't publish dao251/openseadragon updates very often, although newer features may appear in the demo.
-For example, the webgl drawer, which is currently in alpha (quite slow and not fully developed).
-
 You can compare the behavior of different OSD versions using the [**version comparison demo**](https://dao251.github.io/osd-demo/test/demo/_drawer.html?i=0&v=0&d=3).<br> 
 A description of what to pay attention to, where are the artifacts and other issues with traditional OSD
 is available [here](https://github.com/dao251/osd-demo/discussions/4).
+
+The dao251 fork is **based on OSD v5**.<br> 
+This is because v6 introduced extensive core changes that I am particularly skeptical about.
+Some features introduced in v6 (which are outside the rendering engine, e.g. new TileSources, MouseTracker, and Overlay fixes)
+will eventually be cherry-picked. I don't publish dao251/openseadragon updates very often, although newer features may appear in the demo.
+In particular, there is support for wide color gamut (color profiles) and HDR (high color resolition) images. 
+
+As an experimental feature, there is a couple of demos of **deep zoom motion images**:
+[**Panoramic Lodon timelapse**](https://dao251.github.io/osd-demo/test/demo/_london.html)<br>
+[**Dynamic 4GP motion image**](https://dao251.github.io/osd-demo/test/demo/_realtime.html)<br>
+
