@@ -38,7 +38,10 @@ The dao251 fork is **based on OSD v5**.<br>
 This is because v6 introduced extensive core changes that I am particularly skeptical about.
 Some features introduced in v6 (which are outside the rendering engine, e.g. new TileSources, MouseTracker, and Overlay fixes)
 will eventually be cherry-picked. I don't publish dao251/openseadragon updates very often, although newer features may appear in the demo.
-In particular, there is support for wide color gamut (color profiles) and HDR (high color resolition) images. 
+In particular, it includes (not yet published) wide color gamut (color profiles) and HDR (high color resolution) images. 
+
+Support for non-browser tile images (like vector, HEIC or TIFF) demo:<br>
+[**Mapbox Vector Tiles** demo](https://dao251.github.io/osd-demo/test/demo/_mvt.html)
 
 As an experimental feature, there is a couple of demos of **deep zoom motion images**:<br>
 [**Panoramic Lodon timelapse**](https://dao251.github.io/osd-demo/test/demo/_london.html)<br>
