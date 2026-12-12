@@ -271,8 +271,7 @@ setTimeout( () => {
     freezeApp();
     alert(`
 This app consumes a significant amount of CPU and GPU resources.
-To reduce unnecessary power consumption, especially when left unattended,
-animations are automatically frozen after 10 minutes of continuous operation.`
+To reduce unnecessary power consumption, especially when left unattended, animations are automatically frozen after 10 minutes of continuous operation.`
     )
     let lastFreezeBucket = 0;
     setInterval( ()=>{
@@ -282,7 +281,7 @@ animations are automatically frozen after 10 minutes of continuous operation.`
             lastFreezeBucket = bucket;
             freezeApp();
         }
-    }, 10000);
+    }, 60000);
 }, 600000)
 
 // --><br>//
