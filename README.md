@@ -7,7 +7,8 @@ I created my own fork, [dao251/openseadragon](https://github.com/dao251/opensead
 1) The dao251 fork uses **only 2x2 pyramids internally** (pyramids, similar to Microsoft's DZI).
 I will write a [separate explanation](https://github.com/dao251/osd-demo/discussions/1) 
 of the reasoning behind this choice (it is not merely a simplification of the internal code)
-and how non-2x2 OSD tile sources are (or can be) supported.
+and how non-2x2 OSD tile sources are (or can be) supported. 
+IIIF, IIP, Iris, OSM, TMS etc. tile sources are still supported, as long as they are 2x2.
 
 2) The `TileSource` class is no longer required to implement the `getTileURL(level,x,y)` method.  
 Instead, the **primary method is `getTileImage(level,x,y)`**, which returns the tile image itself, rather than an URL.
@@ -25,7 +26,7 @@ Traditional OSD versions transform (scale, rotate) and draw tiles individually, 
 In the refactored engine, tiles are merged _before_ drawing, so the final rendering matches the original image pixel-for-pixel (like it was before tiling).
 Besides significantly higher **visual quality**, the new engine also provides **better performance** - both in drawing and tile loading.
 
-The dao251 fork does not yet support some (minor) OSD options, including inter-layer blending, wrapHorisontal/Vertical,
+The dao251 fork does not yet support some (minor) OSD options, including blending on level switch (used for geo maps), wrapHorisontal/Vertical,
 and some of the tile-related events (tile-drawing, tile-unload, etc.). Most of these can be easily added within the new architecture.
 Support for non‑2×2 pyramids requires clear, purely technical work.
 A full list of currently unsupported features will be available [here](https://github.com/dao251/osd-demo/discussions/3).
@@ -43,7 +44,7 @@ In particular, it includes (not yet published) wide color gamut (color profiles)
 Support for non-browser tile images (like vector, HEIC or TIFF) demo:<br>
 [**Mapbox Vector Tiles** demo](https://dao251.github.io/osd-demo/test/demo/_mvt.html)
 
-As an experimental feature, there is a couple of demos of **deep zoom motion images**:<br>
+There is a couple of demos of **deep zoom motion images**. This is also experimantal not published feature:<br>
 [**Panoramic Lodon timelapse**](https://dao251.github.io/osd-demo/test/demo/_london.html)<br>
-[**Dynamic 4GP motion image**](https://dao251.github.io/osd-demo/test/demo/_realtime.html)<br>
+[**Dynamic 65K motion image**](https://dao251.github.io/osd-demo/test/demo/_realtime.html)<br>
 
