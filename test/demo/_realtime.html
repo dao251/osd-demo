@@ -155,8 +155,7 @@ const viewer = OpenSeadragon({
     maxTilesPerFrame:       20,  // !!!!
 
     maxZoomPixelRatio:      4.00,
-    defaultZoomLevel:       3,
-    minZoomLevel:           3,
+    defaultZoomLevel:       2,
     showRotationControl:    true,
     rotationIncrement:      30,
 });
@@ -165,15 +164,15 @@ const viewer = OpenSeadragon({
 // ------------------------------------------- Animation Controls
 window._freeze = ( freeze ) => {
     tileSource.freeze( freeze );
-    viewer.world.getItemAt(0).invalidate?.();
+    viewer.world.getItemAt(0).invalidate();
 }
 
 window._stars = ( show ) => {
     tileSource.showStars( show );
-    viewer.world.getItemAt(0).invalidate?.();
+    viewer.world.getItemAt(0).invalidate();
 }
 
-window._debug = (v) => viewer.setDebugMode?.(v);
+window._debug = (v) => viewer.setDebugMode(v);
 
 // ------------------------------------------- Helpers
 const pseudoRandom = (n, seed = 0) => {

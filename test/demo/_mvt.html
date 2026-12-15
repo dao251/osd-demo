@@ -23,6 +23,10 @@
     </div>
     <div style="display: flex;">
         <div id="world" class="openseadragon1"></div>
+        <div style="width: 256; margin-left: 10px; display: flex; flex-direction: column; gap: 5px;">
+            <button id="color" type="button" onclick="_colors()">Roll Colors</button>
+            <div><input type="checkbox" onchange="_debug(this.checked)">Show Tile Grid</div>
+        </div>
     </div>
     <pre id="out"></pre>
 
@@ -30,9 +34,10 @@
     import { PbfReader }  from "https://cdn.jsdelivr.net/npm/pbf/+esm"
     import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@3.0.0/+esm'
 
+    const colors = ["DodgerBlue", "FireBrick", "Gold", "SeaGreen", "MediumOrchid", "LightSeaGreen", "Coral", "Purple"]
+
     class MVTTileSource extends OpenSeadragon.TileSource{
         #tileSize; #minLevel; #baseURL
-        #colors = ["DodgerBlue", "FireBrick", "Gold", "SeaGreen", "MediumOrchid", "LightSeaGreen", "Coral", "Purple"]
 
         constructor({ baseURL, minLevel, maxLevel }){
             const [tileSize, imageSize] = [2**minLevel, 2**maxLevel]
@@ -79,7 +84,7 @@
                     const color = feature?.properties?.color_group
                     const worldview = feature?.properties?.worldview
                     if (color !== undefined && (worldview === "all" || worldview.includes("US"))){
-                        ctx.fillStyle = this.#colors[(color-1) % 8]
+                        ctx.fillStyle = colors[(color-1) % 8]
                         ctx.fill()
                     }
                 }
@@ -87,14 +92,21 @@
         }
     }
 
-    OpenSeadragon({
+    const viewer = new OpenSeadragon({
         id: "world",
         prefixUrl: "../../build/openseadragon/images/",
         drawer: 'webgl',
         showRotationControl: true,
         rotationIncrement: 22.5,
-        tileSources: new MVTTileSource({ baseURL: "../../test/data/mvt", minLevel: 10, maxLevel: 15 }),
+        tileSources: new MVTTileSource({ baseURL: "../../test/data/mvt", minLevel: 9, maxLevel: 15 }),
     })
+
+    window._colors = () => {
+        colors.push(colors.shift());
+        viewer.world.getItemAt(0).invalidate();
+    }
+
+    window._debug = (v) => viewer.setDebugMode(v);
 
     </script>
     <script>
