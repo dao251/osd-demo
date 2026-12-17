@@ -262,28 +262,43 @@ function drawPerfCounters(){
 
 setInterval( drawPerfCounters, 250);
 
-function freezeApp(){
-    const cb = document.getElementById("freeze");
-    if(!cb.checked) cb.click();
-}
+const cb = document.getElementById("freeze");
+const FREEZE_AFTER = 600000;
 
-setTimeout( () => {
-    freezeApp();
-    alert(`
-This app consumes a significant amount of CPU and GPU resources.
-To reduce unnecessary power consumption, especially when left unattended, animations are automatically frozen after 10 minutes of continuous operation.`
-    )
-    let lastFreezeBucket = 0;
-    setInterval( ()=>{
-        const minutesElapsed = Math.floor( (Date.now() - appStartedAt - appFrozenFor ) / 60000 )
-        const bucket = Math.floor(minutesElapsed / 10);
-        if (bucket > lastFreezeBucket) {
-            lastFreezeBucket = bucket;
-            freezeApp();
+let activeTime = 0;
+let runningSince = cb.checked ? null : Date.now();
+let firstFreeze = true;
+
+cb.addEventListener("change", () => {
+    if (cb.checked) {
+        if (runningSince !== null) {
+            activeTime += Date.now() - runningSince;
+            runningSince = null;
         }
-    }, 60000);
-}, 600000)
+    } else {
+        runningSince = Date.now();
+    }
+});
 
+setInterval(() => {
+    if (cb.checked) return;
+
+    const elapsed = activeTime + Date.now() - runningSince;
+
+    if (elapsed >= FREEZE_AFTER) {
+        cb.click();
+
+        // Reset counters after automatic freezing
+        activeTime = 0;
+        runningSince = null;
+
+        if (firstFreeze) {
+            firstFreeze = false;
+            alert(`This app consumes significant CPU and GPU resources.
+Animations are automatically frozen after 10 minutes of operation.`);
+        }
+    }
+}, 1000);
 // --><br>//
 </script>
 
