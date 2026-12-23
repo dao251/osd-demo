@@ -75,7 +75,7 @@ let appFrozenFor = 0;
 
 // app-side cache for decoded images to avoid HTTP refetching/re-decoding in the middle of the 'hour'.
 // this tileCache lives outside OSD, just reuse a helpful class (simpliest LRU cache)
-const tileCache = new OpenSeadragon.TileCache( {maxImageCacheCount: 300} );
+const tileCache = new OpenSeadragon.CacheBase( 300 );
 
 class LondonTileSource extends OpenSeadragon.TileSource{
     #baseURL
